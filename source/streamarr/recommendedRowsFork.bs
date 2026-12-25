@@ -1,0 +1,173 @@
+' Fork-owned (streamarr-fork): the pure rules behind the Recommended for you
+' and Watch together next home rows. No server calls here, so the test suite
+' can run them as they are. The loaders live in
+' components/streamarr/hooks/recommendedRowsHookFork.bs.
+import "pkg:/source/utils/SeerrUtils.bs"
+
+namespace recommendedRows
+
+    ' How long a built row is kept per profile before it is rebuilt
+    const CACHE_TTL_SECONDS = 8 * 60 * 60
+    ' Seeds a row is built from, and cards it shows
+    const SEED_LIMIT = 8
+    const ROW_LIMIT = 20
+
+    ' TMDB numbers movies and shows separately, so a title is only named by
+    ' its type and id together
+    function Key(mediaType as string, tmdbId as dynamic) as string
+        if not isValid(tmdbId) then return ""
+        idText = tmdbId.ToStr().Trim()
+        if idText = "" or idText = "0" then return ""
+        kind = LCase(mediaType)
+        if kind = "series" then kind = "tv"
+        if kind <> "movie" and kind <> "tv" then return ""
+        return kind + ":" + idText
+    end function
+
+    ' A Seerr result's own type, or the seed's when it carries none (the
+    ' recommendations endpoint answers in the seed's kind)
+    function MediaTypeOf(item as object, fallback as string) as string
+        kind = LCase(toText(item.LookupCI("mediaType")))
+        if kind = "" then kind = LCase(toText(item.LookupCI("media_type")))
+        if kind = "series" then kind = "tv"
+        if kind = "movie" or kind = "tv" then return kind
+        return fallback
+    end function
+
+    function TitleOf(item as object) as string
+        title = toText(item.LookupCI("title")).Trim()
+        if title = "" then title = toText(item.LookupCI("name")).Trim()
+        return title
+    end function
+
+    function toText(value as dynamic) as string
+        if not isValid(value) then return ""
+        return value.ToStr()
+    end function
+
+    ' A card with no name or no poster is a blank tile nobody can choose, so
+    ' metadata-less results stay out however well they rank
+    function HasMetadata(item as object) as boolean
+        if type(item) <> "roAssociativeArray" then return false
+        if recommendedRows.TitleOf(item) = "" then return false
+        poster = toText(item.LookupCI("posterPath")).Trim()
+        if poster = "" then poster = toText(item.LookupCI("poster_path")).Trim()
+        return poster <> ""
+    end function
+
+    ' Whether a candidate belongs in a not-in-library row: it has metadata,
+    ' the library does not hold it (available or partly), nobody has asked
+    ' for it (pending or processing), it is not blocklisted, it is not a
+    ' seed or already played or otherwise excluded, and NSFW stays out
+    ' while Seerr blocks it. Status 6 is blocklisted, which IsItemAvailable
+    ' and IsItemRequested both leave alone, so it is named here too.
+    function Kept(item as object, mediaType as string, excluded as object, blockNsfw as boolean) as boolean
+        if not recommendedRows.HasMetadata(item) then return false
+        titleKey = recommendedRows.Key(mediaType, item.LookupCI("id"))
+        if titleKey = "" then return false
+        if excluded.DoesExist(titleKey) then return false
+        if IsItemAvailable(item) or IsItemRequested(item) or IsItemBlacklisted(item) then return false
+        if blockNsfw and IsItemNsfw(item) then return false
+        return true
+    end function
+
+    function VoteOf(item as object) as float
+        vote = item.LookupCI("voteAverage")
+        if not isValid(vote) then vote = item.LookupCI("vote_average")
+        if not isValid(vote) then return 0.0
+        return Val(vote.ToStr())
+    end function
+
+    ' One ranked list per seed into one row. A title scores for every seed
+    ' that named it, decaying by the seed's place and by its place in that
+    ' seed's list, with its vote average as a small boost, so a title two
+    ' favourites agree on beats one seed's first pick. The seed that
+    ' contributed most is the one the card is attributed to.
+    ' seedLists: [{ seedName, mediaType, results }] in seed order.
+    ' Returns [{ item, mediaType, seedName, score }] best first.
+    function Rank(seedLists as object, excluded as object, blockNsfw as boolean, limit = 20 as integer) as object
+        byKey = {}
+        order = []
+        for seedIndex = 0 to seedLists.Count() - 1
+            seedList = seedLists[seedIndex]
+            results = seedList.results
+            if type(results) <> "roArray" then continue for
+            seedWeight = 1.0 / (seedIndex + 1)
+            for position = 0 to results.Count() - 1
+                item = results[position]
+                if type(item) <> "roAssociativeArray" then continue for
+                mediaType = recommendedRows.MediaTypeOf(item, seedList.mediaType)
+                if not recommendedRows.Kept(item, mediaType, excluded, blockNsfw) then continue for
+                titleKey = recommendedRows.Key(mediaType, item.LookupCI("id"))
+                contribution = seedWeight * (1.0 / (position + 1)) * 10.0
+                entry = byKey[titleKey]
+                if not isValid(entry)
+                    entry = { item: item, mediaType: mediaType, seedName: seedList.seedName, score: recommendedRows.VoteOf(item) / 10.0, best: 0.0 }
+                    byKey[titleKey] = entry
+                    order.push(entry)
+                end if
+                entry.score = entry.score + contribution
+                if contribution > entry.best
+                    entry.best = contribution
+                    entry.seedName = seedList.seedName
+                end if
+            end for
+        end for
+
+        ' Insertion sort, best first; ties go to the better voted, then A-Z
+        for i = 1 to order.Count() - 1
+            current = order[i]
+            j = i - 1
+            while j >= 0 and recommendedRows.ComesAfter(order[j], current)
+                order[j + 1] = order[j]
+                j = j - 1
+            end while
+            order[j + 1] = current
+        end for
+
+        ranked = []
+        for each entry in order
+            if ranked.Count() >= limit then exit for
+            ranked.push({ item: entry.item, mediaType: entry.mediaType, seedName: entry.seedName, score: entry.score })
+        end for
+        return ranked
+    end function
+
+    function ComesAfter(a as object, b as object) as boolean
+        if a.score <> b.score then return a.score < b.score
+        voteA = recommendedRows.VoteOf(a.item)
+        voteB = recommendedRows.VoteOf(b.item)
+        if voteA <> voteB then return voteA < voteB
+        return LCase(recommendedRows.TitleOf(a.item)) > LCase(recommendedRows.TitleOf(b.item))
+    end function
+
+    ' Seeds with repeats dropped, first claim wins, capped. A seed with no
+    ' TMDB key cannot be asked about and is dropped here rather than later.
+    function DedupeSeeds(seeds as object, limit = 8 as integer) as object
+        keptSeeds = []
+        seen = {}
+        for each seed in seeds
+            if keptSeeds.Count() >= limit then exit for
+            if type(seed) <> "roAssociativeArray" then continue for
+            titleKey = recommendedRows.Key(seed.mediaType, seed.tmdbId)
+            if titleKey = "" or seen.DoesExist(titleKey) then continue for
+            seen[titleKey] = true
+            seed.key = titleKey
+            keptSeeds.push(seed)
+        end for
+        return keptSeeds
+    end function
+
+    ' The shared collection is found by name, never by a baked-in id, so the
+    ' row follows the collection if it is recreated
+    function IsWatchTogetherName(name as dynamic) as boolean
+        return LCase(toText(name).Trim()) = "watch together"
+    end function
+
+    function CacheFresh(savedAt as dynamic, nowSeconds as integer) as boolean
+        if not isValid(savedAt) then return false
+        age = nowSeconds - Val(savedAt.ToStr())
+        return age >= 0 and age < recommendedRows.CACHE_TTL_SECONDS
+    end function
+
+end namespace

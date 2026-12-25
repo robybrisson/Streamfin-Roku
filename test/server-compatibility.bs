@@ -173,6 +173,7 @@ sub Main()
     testExternalRowSorting()
     testSeerrSliders()
     testSeerrHomeRows()
+    testRecommendedRows() ' streamarr-fork
     testSeerrRequests()
     testLibraryOrder()
     testDetailSections()

@@ -33,7 +33,7 @@ sub testMediaBarExternal()
     assertEqual(ParseJson(externalList.ChartRequest("tmdb_hidden_gems").params).DoesExist("region"), false, "A chart that isn't regional sends none")
     assertEqual(externalList.ChartRequest("tmdb_trending_all_daily").type, "trending/all/day", "Trending today is a plain TMDB chart")
     assertEqual(externalList.ChartRequest("tmdb_popular_movies"), invalid, "The older TMDB rows keep their own path")
-    assertEqual(homeRowLayout.Catalogue().Count(), 79, "The 21 chart rows join the catalogue") ' streamarr-fork
+    assertEqual(homeRowLayout.Catalogue().Count(), 82, "The 21 chart rows and the fork rows join the catalogue") ' streamarr-fork
     assertEqual(homeRowLayout.Arranged(FormatJson(["resume", "imdb_top_english_movies", "imdb_top_250_movies"]), "[]").Join(","), "resume,imdb_top_250_movies", "A saved layout that still names the English chart skips it")
     assertEqual(homeRowGroups.Group("justwatch_top_shows") + "|" + homeRowGroups.Group("mdblist_most_watched_week_movies"), "justwatch|mdblist", "They sit with their sources in the Rows editor")
 

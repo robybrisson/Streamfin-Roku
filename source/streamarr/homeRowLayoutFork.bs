@@ -106,12 +106,47 @@ namespace homeRowLayout
             set_user_setting("streamarr.fork.defaults.v8", "true")
         end if
 
+        ' v9: recommendations, including titles the library does not have yet.
+        ' Two Since You Watched rows on the hybrid source, the Watch Together
+        ' collection, and the two blended Seerr rows (Recommended for you and
+        ' Watch together next). The source, the row count and the two toggles
+        ' are device-local in settingsSync, so a pulled profile cannot revert
+        ' them; the viewer can still change all of them in Settings.
+        if not isValidAndNotEmpty(get_user_setting("streamarr.fork.defaults.v9"))
+            set_user_setting("ui.home.recommendationSource", "hybrid")
+            if homeRowLayout.SeedRowCount() < 2 then set_user_setting("ui.home.sinceYouWatchedNumRows", "2")
+            set_user_setting("seerr.row.recommended", "true")
+            set_user_setting("seerr.row.watch_together_next", "true")
+            ' The previous shipped layout wrote every non-default row to the
+            ' hidden list, Since You Watched included, so an ordinary upgrade
+            ' carries them hidden without the viewer ever choosing that. Lift
+            ' that once here; hiding them again afterwards sticks, since
+            ' EnsureForkRows respects the off list.
+            keptOff = []
+            for each id in off
+                if LCase(id) <> "sinceyouwatched1" and LCase(id) <> "sinceyouwatched2" then keptOff.push(id)
+            end for
+            if keptOff.Count() <> off.Count()
+                off = keptOff
+                set_user_setting(homeRowLayout.HIDDEN_SETTING, FormatJson(off))
+            end if
+            set_user_setting("streamarr.fork.defaults.v9", "true")
+        end if
+
+        ' The fork rows are re-asserted on every build, not only at v9: a layout
+        ' pulled from a client that does not know them names neither list, and
+        ' a row in neither list starts off. One the viewer hid sits in the off
+        ' list and stays off. No layout at all is the fresh/suppressed case
+        ' below, which writes the whole fork layout.
+        placed = homeRowLayout.EnsureForkRows(placed, off)
+
         if isValidAndNotEmpty(get_user_setting("streamarr.fork.defaults.v1"))
             seerrOn = false
             for each id in placed
-                ' The v8 rows don't count: v8 may have just inserted them into a
+                ' The v8/v9 rows don't count: they may have just been inserted into a
                 ' suppressed layout, which still needs the whole layout re-applied
-                if Left(LCase(id), 6) = "seerr_" and Left(LCase(id), 10) <> "seerr_new_" and not inArray(off, id) then seerrOn = true
+                lowerId = LCase(id)
+                if Left(lowerId, 6) = "seerr_" and Left(lowerId, 10) <> "seerr_new_" and lowerId <> "seerr_recommended" and lowerId <> "seerr_watch_together_next" and not inArray(off, id) then seerrOn = true
             end for
             if seerrOn then return
         end if
@@ -159,5 +194,36 @@ namespace homeRowLayout
 
         set_user_setting("streamarr.fork.defaults.v1", "true")
     end sub
+
+    ' The fork's recommendation rows, inserted as one block after Recently
+    ' Added (or before Trending) when a layout names none of them. Rows
+    ' already placed keep their place; rows in the off list stay off.
+    function EnsureForkRows(placed as object, off as object) as object
+        if placed.Count() = 0 then return placed
+        missing = []
+        for each id in ["watch_together", "sinceyouwatched1", "sinceyouwatched2", "seerr_recommended", "seerr_watch_together_next"]
+            if not inArray(placed, id) and not inArray(off, id) then missing.push(id)
+        end for
+        if missing.Count() = 0 then return placed
+
+        at = placed.Count()
+        for i = 0 to placed.Count() - 1
+            lowerId = LCase(placed[i])
+            if lowerId = "latestmedia" or lowerId = "nextup" or lowerId = "resume"
+                at = i + 1
+            else if lowerId = "seerr_trending" and at = placed.Count()
+                at = i
+            end if
+        end for
+
+        order = []
+        for i = 0 to placed.Count() - 1
+            if i = at then order.Append(missing)
+            order.push(placed[i])
+        end for
+        if at >= placed.Count() then order.Append(missing)
+        set_user_setting(homeRowLayout.ORDER_SETTING, FormatJson(order))
+        return order
+    end function
 
 end namespace

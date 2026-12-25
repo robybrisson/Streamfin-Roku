@@ -889,7 +889,7 @@
                 "settingName": "ui.home.recommendationSource",
                 "glyph": "auto_awesome",
                 "type": "radio",
-                "default": "local",
+                "default": "hybrid",
                 "options": [
                   {
                     "title": "Streamfin Recommends",
@@ -923,7 +923,7 @@
                 "settingName": "ui.home.sinceYouWatchedNumRows",
                 "glyph": "format_list_numbered",
                 "type": "radio",
-                "default": "1",
+                "default": "2",
                 "options": [
                   {
                     "title": "1",
@@ -3096,6 +3096,22 @@
               {
                 "title": "Rows",
                 "type": "section"
+              },
+              {
+                "title": "Recommended for you",
+                "description": "Show titles Seerr recommends from your favourites and recent viewing, that the library does not have yet",
+                "settingName": "seerr.row.recommended",
+                "glyph": "list_alt",
+                "type": "bool",
+                "default": "true"
+              },
+              {
+                "title": "Watch together next",
+                "description": "Show titles Seerr recommends from the Watch Together collection, that the library does not have yet",
+                "settingName": "seerr.row.watch_together_next",
+                "glyph": "list_alt",
+                "type": "bool",
+                "default": "true"
               },
               {
                 "title": "Trending",
