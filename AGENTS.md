@@ -106,7 +106,7 @@ npm run lint        # bsc compile check, no packaging — must be clean
 npm test            # server-compatibility + details-extras-starter + media-bar-looks
 node scripts/check-translation-placeholders.mjs
 npm run build       # out/Streamfin_Roku_v<version>.zip
-npm run format      # bsfmt --write, only on files you touched
+npx bsfmt --write <touched .bs files>  # NOT npm run format: it rewrites all of source/ + components/
 ```
 
 - Compare test results against the same commands on `streamarr-fork` before
