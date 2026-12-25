@@ -6,7 +6,7 @@ namespace settingsSync
     ' profile, so the fork's layout (media bar mode, merged Continue Watching, card
     ' look, navbar) cannot be undone by another client. See MigrateStreamarrForkDefaults.
     function IsDeviceLocalKey(rokuKey as string) as boolean
-        for each key in ["ui.home.mediaBarMode", "ui.home.mergeContinueWatchingNextUp", "ui.posterSize", "ui.home.rowInfoOverlay", "ui.home.rowsStyle", "ui.cardFocusExpansion", "ui.home.modernRowsPadding", "ui.home.classicRowsPadding", "navbar.show_seerr", "navbar.show_shuffle"]
+        for each key in ["ui.home.mediaBarMode", "ui.home.mergeContinueWatchingNextUp", "ui.posterSize", "ui.home.rowInfoOverlay", "ui.home.rowsStyle", "ui.cardFocusExpansion", "ui.home.modernRowsPadding", "ui.home.classicRowsPadding", "navbar.show_seerr", "navbar.show_shuffle", "ui.home.recommendationSource", "ui.home.sinceYouWatchedNumRows", "seerr.row.recommended", "seerr.row.watch_together_next"]
             if rokuKey = key then return true
         end for
         return false

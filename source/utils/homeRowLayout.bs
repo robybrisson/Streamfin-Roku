@@ -34,6 +34,7 @@ namespace homeRowLayout
             { id: "mdblist_watching_now", label: "Watching on MDBList" },
             { id: "latestmedia", label: "Recently Added Media" },
             { id: "collections", label: "Collections" },
+            { id: "watch_together", label: "Watch Together" }, ' streamarr-fork
             { id: "smalllibrarytiles", label: "My Media" },
             { id: "favorites", label: "Favorites" },
             { id: "mylist", label: "My List" },
@@ -62,6 +63,8 @@ namespace homeRowLayout
             { id: "seerr_recent_requests", label: "Recent Requests" },
             { id: "seerr_recently_added", label: "Recently Added" },
             ' streamarr-fork
+            { id: "seerr_recommended", label: "Recommended for you" }, ' streamarr-fork
+            { id: "seerr_watch_together_next", label: "Watch together next" }, ' streamarr-fork
             { id: "seerr_trending", label: "Trending" },
             { id: "seerr_new_movies", label: "New Movies" },
             { id: "seerr_new_series", label: "New Series" },
@@ -403,6 +406,8 @@ namespace homeRowLayout
             tmdb_trending_tv_weekly: "tmdb.trendingtvweekly",
             tmdb_trending_all_weekly: "tmdb.trendingallweekly",
 
+            seerr_recommended: "seerr.row.recommended", ' streamarr-fork
+            seerr_watch_together_next: "seerr.row.watch_together_next", ' streamarr-fork
             seerr_shortcuts: "seerr.row.shortcuts",
             seerr_recent_requests: "seerr.row.recent_requests",
             seerr_recently_added: "seerr.row.recently_added",
@@ -590,7 +595,7 @@ namespace homeRowLayout
     ' Studios), Upcoming last. No Music rows, no My Library row (the left nav carries
     ' libraries).
     function DefaultEnabled() as object
-        return ["resume", "nextup", "latestmedia", "seerr_trending", "seerr_new_movies", "seerr_new_series", "seerr_popular_movies", "seerr_popular_series", "seerr_movie_genres", "seerr_series_genres", "seerr_networks", "seerr_studios", "seerr_upcoming_movies", "seerr_upcoming_series"] ' streamarr-fork
+        return ["resume", "nextup", "latestmedia", "watch_together", "sinceyouwatched1", "sinceyouwatched2", "seerr_recommended", "seerr_watch_together_next", "seerr_trending", "seerr_new_movies", "seerr_new_series", "seerr_popular_movies", "seerr_popular_series", "seerr_movie_genres", "seerr_series_genres", "seerr_networks", "seerr_studios", "seerr_upcoming_movies", "seerr_upcoming_series"] ' streamarr-fork
     end function
 
     ' A row in neither list is one this app started offering after the viewer last arranged

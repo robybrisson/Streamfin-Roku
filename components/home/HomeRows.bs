@@ -1684,7 +1684,7 @@ function addHomeSection(sectionType as string) as boolean
 
     ' Section names arrive lowercased from settings, so match the prefix case-insensitively
     lowerSectionType = LCase(sectionType)
-    if lowerSectionType = "seasonal" or lowerSectionType = "mdblist_watching_now" or isValid(homeRowLayout.ExternalChart(lowerSectionType)) or lowerSectionType.startsWith("imdb_") or lowerSectionType.startsWith("tmdb_") or lowerSectionType.startsWith("seerr_") or lowerSectionType.startsWith("plugindynamic:")
+    if lowerSectionType = "seasonal" or lowerSectionType = "mdblist_watching_now" or isValid(homeRowLayout.ExternalChart(lowerSectionType)) or lowerSectionType.startsWith("imdb_") or lowerSectionType.startsWith("tmdb_") or lowerSectionType.startsWith("seerr_") or lowerSectionType.startsWith("plugindynamic:") or lowerSectionType = "watch_together" ' streamarr-fork
         return createCustomDynamicRow({ id: sectionType })
     end if
 
@@ -3368,6 +3368,9 @@ function customDynamicRowTitle(rowId as string) as string
         tmdb_trending_tv_weekly: tr("TMDb Trending TV Weekly"),
         tmdb_trending_all_weekly: tr("TMDb Trending All Weekly"),
         ' streamarr-fork
+        watch_together: tr("Watch Together"), ' streamarr-fork
+        seerr_recommended: tr("Recommended for you"), ' streamarr-fork
+        seerr_watch_together_next: tr("Watch together next"), ' streamarr-fork
         seerr_trending: tr("Trending"),
         seerr_new_movies: tr("New Movies"),
         seerr_new_series: tr("New Series"),

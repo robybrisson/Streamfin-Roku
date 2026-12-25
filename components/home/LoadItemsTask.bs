@@ -29,6 +29,7 @@ import "pkg:/source/utils/SeerrUtils.bs"
 import "pkg:/source/utils/userViews.bs"
 ' streamarr-fork: fork-owned code moved out of this file
 import "pkg:/components/streamarr/hooks/LoadItemsTaskFork.bs"
+import "pkg:/components/streamarr/hooks/recommendedRowsHookFork.bs" ' streamarr-fork
 
 ' Items a "Recently Added" row holds, both per library and after libraries are merged
 const LATEST_MEDIA_LIMIT = 20 ' streamarr-fork
@@ -2361,6 +2362,17 @@ sub loadItemsFor()
 
     if isOutsideTitlesRow(itemsToLoad)
         m.top.content = withLabels(parentalControls.WithoutUnratedOrBlockedItems(loadCustomDynamicList(itemsToLoad, m.taskFields.additionalData)))
+        return
+    end if
+
+    ' streamarr-fork: the fork's own rows, ahead of the Seerr list rows below
+    if lowerItemsToLoad = "watch_together"
+        m.top.content = withLabels(parentalControls.WithoutBlockedItems(loadWatchTogetherRow()))
+        return
+    end if
+
+    if lowerItemsToLoad = "seerr_recommended" or lowerItemsToLoad = "seerr_watch_together_next"
+        m.top.content = parentalControls.WithoutBlockedItems(loadRecommendedRow(lowerItemsToLoad = "seerr_watch_together_next"))
         return
     end if
 

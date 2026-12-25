@@ -1,0 +1,76 @@
+' The fork's not-in-library recommendation rows: filtering, ranking, seeds
+sub testRecommendedRows()
+    assertEqual(recommendedRows.Key("movie", 603), "movie:603", "A movie key names its type and id")
+    assertEqual(recommendedRows.Key("Series", "1399"), "tv:1399", "A series key reads as tv")
+    assertEqual(recommendedRows.Key("movie", 0), "", "No id, no key")
+    assertEqual(recommendedRows.Key("person", 7), "", "Only movies and shows key a row")
+    assertEqual(recommendedRows.IsWatchTogetherName(" Watch Together "), true, "The collection is found by name, case and space aside")
+    assertEqual(recommendedRows.IsWatchTogetherName("Watch Together 2"), false, "A longer name is a different collection")
+    assertEqual(recommendedRows.CacheFresh(1000, 1000 + recommendedRows.CACHE_TTL_SECONDS - 1), true, "A cached row inside its TTL is fresh")
+    assertEqual(recommendedRows.CacheFresh(1000, 1000 + recommendedRows.CACHE_TTL_SECONDS), false, "and stale at the TTL")
+    assertEqual(recommendedRows.CacheFresh(invalid, 1000), false, "No stamp, no cache")
+
+    seeds = recommendedRows.DedupeSeeds([
+        { seedName: "Fav", mediaType: "movie", tmdbId: "1" },
+        { seedName: "Fav again", mediaType: "movie", tmdbId: "1" },
+        { seedName: "No metadata", mediaType: "movie", tmdbId: "" },
+        { seedName: "Show", mediaType: "tv", tmdbId: "1" }
+    ])
+    assertEqual(seeds.Count(), 2, "Seeds dedupe by type and id, and a metadata-less seed is dropped")
+    assertEqual(seeds[0].key + "," + seeds[1].key, "movie:1,tv:1", "A movie and a show with one number both seed")
+
+    excluded = { "movie:50": true }
+    seedLists = [
+        {
+            seedName: "Favourite", mediaType: "movie", results: [
+                { id: 20, title: "Shared pick", posterPath: "/h.jpg", voteAverage: 8.0, mediaInfo: { status: 1 } },
+                { id: 21, title: "Solo pick", posterPath: "/i.jpg", voteAverage: 6.0, mediaInfo: { status: 1 } },
+                { id: 10, title: "Owned", posterPath: "/a.jpg", mediaInfo: { status: 5 } },
+                { id: 11, title: "Partly owned", posterPath: "/b.jpg", mediaInfo: { status: 4 } },
+                { id: 12, title: "Requested", posterPath: "/c.jpg", mediaInfo: { status: 2 } },
+                { id: 13, title: "Processing", posterPath: "/d.jpg", mediaInfo: { status: 3 } },
+                { id: 14, title: "Blocklisted", posterPath: "/e.jpg", mediaInfo: { status: 6 } },
+                { id: 15, title: "No poster", mediaInfo: { status: 1 } },
+                { id: 16, posterPath: "/f.jpg", mediaInfo: { status: 1 } },
+                { id: 50, title: "Already played", posterPath: "/g.jpg", mediaInfo: { status: 1 } }
+            ]
+        },
+        {
+            seedName: "Recent", mediaType: "tv", results: [
+                { id: 20, title: "Shared pick", mediaType: "movie", posterPath: "/h.jpg", voteAverage: 8.0, mediaInfo: { status: 1 } },
+                { id: 22, name: "Show pick", posterPath: "/j.jpg", voteAverage: 7.0 },
+                { id: 23, name: "Adult pick", posterPath: "/k.jpg", adult: true }
+            ]
+        }
+    ]
+    ranked = recommendedRows.Rank(seedLists, excluded, true)
+    assertEqual(ranked.Count(), 3, "Owned, partial, requested, blocklisted, metadata-less, played and adult titles stay out")
+    assertEqual(ranked[0].item.id, 20, "A title two seeds agree on leads the row")
+    assertEqual(ranked[0].seedName, "Favourite", "attributed to the seed that contributed most")
+    assertEqual(ranked[1].item.id, 21, "then the first seed's own pick")
+    assertEqual(ranked[2].item.id, 22, "then the second seed's, in its own kind")
+    assertEqual(ranked[2].mediaType, "tv", "A result with no type takes its seed's")
+
+    unblocked = recommendedRows.Rank(seedLists, excluded, false)
+    assertEqual(unblocked.Count(), 4, "Adult titles show when Seerr does not block them")
+
+    capped = recommendedRows.Rank(seedLists, excluded, true, 2)
+    assertEqual(capped.Count(), 2, "The row is capped at its limit")
+
+    ' The fork rows are in the catalogue and the shipped layout, in order
+    catalogueIds = []
+    for each row in homeRowLayout.Catalogue()
+        catalogueIds.push(row.id)
+    end for
+    for each forkId in ["watch_together", "seerr_recommended", "seerr_watch_together_next"]
+        assertEqual(inArray(catalogueIds, forkId), true, forkId + " is offered in the row picker")
+    end for
+    assertEqual(homeRowLayout.DefaultEnabled().Join(","), "resume,nextup,latestmedia,watch_together,sinceyouwatched1,sinceyouwatched2,seerr_recommended,seerr_watch_together_next,seerr_trending,seerr_new_movies,seerr_new_series,seerr_popular_movies,seerr_popular_series,seerr_movie_genres,seerr_series_genres,seerr_networks,seerr_studios,seerr_upcoming_movies,seerr_upcoming_series", "The shipped layout leads with Watch Together, two Since You Watched rows and the recommendation rows")
+    assertEqual(homeRowLayout.RowToggles()["seerr_recommended"], "seerr.row.recommended", "Recommended answers to its Seerr switch")
+    assertEqual(homeRowLayout.RowToggles()["seerr_watch_together_next"], "seerr.row.watch_together_next", "Watch together next answers to its own")
+    assertEqual(homeRowLayout.ReloadsHome("seerr.row.recommended"), true, "Turning Recommended off rebuilds Home")
+
+    ' Kids Mode's allowlist leaves every fork row out
+    kidsSections = kidsMode.Sections(homeRowLayout.DefaultEnabled())
+    assertEqual(kidsSections.Join(","), "smalllibrarytiles,resume,latestmedia", "Kids Home keeps only its allowlisted rows")
+end sub

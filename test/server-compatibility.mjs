@@ -76,7 +76,7 @@ const selections = {
     'source/utils/searchGroups.bs': null,
     'source/utils/mediaDedup.bs': null,
     'components/search/SearchRow.bs': ['dedupeCopies'],
-    'source/utils/SeerrUtils.bs': ['SeerrEscapeJsonString', 'SeerrJsonFromPairs', 'SeerrFormatJson', 'SeerrFormatJsonValue', 'SeerrStreamingRegion', 'SeerrDiscoverRegion', 'SeerrRegion', 'SeerrStreamingProviders', 'SeerrRequestDownloadSummary', 'SeerrDownloadEntryState', 'SeerrDownloadStateRank', 'SeerrParseTimeLeft', 'SeerrTimeLeftText', 'SeerrDownloadLabel', 'SeerrDownloadLabelParts', 'SeerrDownloadStateWord', 'SeerrDownloadBarColor', 'SeerrDownloadSizeText', 'SeerrByteUnit', 'SeerrScaleBytes', 'SeerrQueueHasWork', 'SeerrDownloadKey', 'SeerrIsNumber', 'isValidStringValue', 'IsSeerrSeriesPart', 'SeerrDownloadIsStuck', 'SeerrArrEntryKey', 'SeerrArrGoneFromQueue', 'SeerrArrQueueHasTitle', 'SeerrArrFlagIs', 'SeerrArrQueueForSeasons', 'SeerrArrNotFoundYet', 'SeerrRequestNotFoundYet', 'SeerrArrReason', 'SeerrArrHealthy', 'SeerrArrServiceName', 'SeerrArrQueuePath', 'SeerrArrRemovePath', 'SeerrIdText', 'SeerrLower', 'SeerrArrQueuePathForDetails', 'SeerrDetailDownload', 'SeerrMediaNotFoundYet', 'SeerrReplaceableDownload', 'GetSeerrDisplayName', 'HasSeerrPermission', 'CanManageRequests', 'IsItemAvailable', 'IsItemBlacklisted', 'IsItemNsfw', 'seerrBlocksNsfw', 'GetSeerrGlobalConfig'],
+    'source/utils/SeerrUtils.bs': ['SeerrEscapeJsonString', 'SeerrJsonFromPairs', 'SeerrFormatJson', 'SeerrFormatJsonValue', 'SeerrStreamingRegion', 'SeerrDiscoverRegion', 'SeerrRegion', 'SeerrStreamingProviders', 'SeerrRequestDownloadSummary', 'SeerrDownloadEntryState', 'SeerrDownloadStateRank', 'SeerrParseTimeLeft', 'SeerrTimeLeftText', 'SeerrDownloadLabel', 'SeerrDownloadLabelParts', 'SeerrDownloadStateWord', 'SeerrDownloadBarColor', 'SeerrDownloadSizeText', 'SeerrByteUnit', 'SeerrScaleBytes', 'SeerrQueueHasWork', 'SeerrDownloadKey', 'SeerrIsNumber', 'isValidStringValue', 'IsSeerrSeriesPart', 'SeerrDownloadIsStuck', 'SeerrArrEntryKey', 'SeerrArrGoneFromQueue', 'SeerrArrQueueHasTitle', 'SeerrArrFlagIs', 'SeerrArrQueueForSeasons', 'SeerrArrNotFoundYet', 'SeerrRequestNotFoundYet', 'SeerrArrReason', 'SeerrArrHealthy', 'SeerrArrServiceName', 'SeerrArrQueuePath', 'SeerrArrRemovePath', 'SeerrIdText', 'SeerrLower', 'SeerrArrQueuePathForDetails', 'SeerrDetailDownload', 'SeerrMediaNotFoundYet', 'SeerrReplaceableDownload', 'GetSeerrDisplayName', 'HasSeerrPermission', 'CanManageRequests', 'IsItemAvailable', 'IsItemRequested', 'IsItemBlacklisted', 'IsItemNsfw', 'seerrBlocksNsfw', 'GetSeerrGlobalConfig'],
     'source/utils/libraryOrder.bs': null,
     'source/utils/detailSectionLayout.bs': null,
     'source/utils/originalTitle.bs': null,
@@ -542,6 +542,9 @@ for (const name of ['DiscoverRowIds', 'Shortcuts', 'Kept', 'RequestedBy', 'Shows
 }
 source += '\nend namespace\n';
 source += '\n' + await readFile('test/seerr-home-rows.bs', 'utf8');
+// streamarr-fork: the recommendation row rules, imports stripped like homeRowLayout
+source += '\n' + (await readFile('source/streamarr/recommendedRowsFork.bs', 'utf8')).replace(/^import .*$/gm, '');
+source += '\n' + await readFile('test/recommended-rows.bs', 'utf8');
 source += '\n' + (await readFile('source/utils/seerrRequestRules.bs', 'utf8')).replace(/^import .*$/gm, '');
 source += '\n' + await readFile('test/seerr-requests.bs', 'utf8');
 source += '\n' + (await readFile('source/utils/messageMarkdown.bs', 'utf8')).replace(/^import .*$/gm, '');

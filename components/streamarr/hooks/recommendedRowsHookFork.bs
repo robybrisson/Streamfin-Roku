@@ -1,0 +1,362 @@
+' Fork-owned (streamarr-fork): Watch Together, Recommended for you and
+' Watch together next. Imported by components/home/LoadItemsTask.bs, so it
+' runs in that file's scope and reuses its Seerr card builders — a card
+' from these rows is an ordinary Seerr card, so its detail screen offers
+' Streamarr Play and Add to library like any other Seerr title.
+' The pure ranking/filter rules are in source/streamarr/recommendedRowsFork.bs.
+import "pkg:/source/streamarr/recommendedRowsFork.bs"
+
+' The shared collection, found by name each load rather than by a baked-in
+' id, so recreating it (or renaming another collection to it) just works.
+' Invalid when the library has no such collection, and the rows that need
+' it simply do not appear.
+function watchTogetherCollection() as dynamic
+    data = libraryScope.Items({
+        UserId: sessionNow().user.id,
+        includeItemTypes: "BoxSet",
+        recursive: true,
+        fields: "Name",
+        EnableTotalRecordCount: false
+    })
+    if not isChainValid(data, "Items") then return invalid
+    for each item in data.Items
+        if recommendedRows.IsWatchTogetherName(item.LookupCI("Name")) then return item
+    end for
+    return invalid
+end function
+
+function watchTogetherMembers(collectionId as string, fields as string, limit as integer) as object
+    params = {
+        UserId: sessionNow().user.id,
+        ParentId: collectionId,
+        Limit: limit,
+        Fields: fields,
+        EnableTotalRecordCount: false
+    }
+    return collectionRowItems(params, sessionNow().user.settings)
+end function
+
+' The Watch Together collection as a home row, in the collection's own order
+function loadWatchTogetherRow() as object
+    results = []
+    if kidsMode.Enabled() then return results
+    collection = watchTogetherCollection()
+    if not isValid(collection) then return results
+    collectionId = toNormalizedString(collection.LookupCI("Id"))
+    if collectionId = "" then return results
+    for each item in watchTogetherMembers(collectionId, PICKED_ROW_FIELDS + ",ProviderIds", 40)
+        if isValidAndNotEmpty(item.LookupCI("Name")) then results.push(makeHomeItem(item))
+    end for
+    return results
+end function
+
+' A library item as a recommendation seed, or invalid when it carries no
+' TMDB id to ask Seerr about (metadata-less items cannot seed a row)
+function seedFromLibraryItem(item as object) as dynamic
+    itemType = toNormalizedString(item.LookupCI("Type"))
+    mediaType = ""
+    if itemType = "Movie" then mediaType = "movie"
+    if itemType = "Series" then mediaType = "tv"
+    if mediaType = "" then return invalid
+    providerIds = item.LookupCI("ProviderIds")
+    if type(providerIds) <> "roAssociativeArray" then return invalid
+    tmdbId = toNormalizedString(providerIds.LookupCI("Tmdb"))
+    if tmdbId = "" then return invalid
+    userData = item.LookupCI("UserData")
+    played = type(userData) = "roAssociativeArray" and userData.LookupCI("Played") = true
+    favorite = type(userData) = "roAssociativeArray" and userData.LookupCI("IsFavorite") = true
+    return { seedName: toNormalizedString(item.LookupCI("Name")), mediaType: mediaType, tmdbId: tmdbId, played: played, favorite: favorite }
+end function
+
+function seedsFromItems(items as object) as object
+    seeds = []
+    for each item in items
+        seed = seedFromLibraryItem(item)
+        if isValid(seed) then seeds.push(seed)
+    end for
+    return seeds
+end function
+
+' This profile's seeds: favourites first (at most five, so recent viewing
+' still gets a say), then recently played, episodes folded to their series
+function profileSeeds() as object
+    fields = "ProviderIds,SeriesId,UserData,Name,Type"
+    favorites = libraryScope.Items({
+        UserId: sessionNow().user.id,
+        recursive: true,
+        includeItemTypes: "Movie,Series",
+        filters: "IsFavorite",
+        sortBy: "DatePlayed",
+        sortOrder: "Descending",
+        limit: 20,
+        fields: fields,
+        EnableTotalRecordCount: false
+    })
+    favoriteSeeds = []
+    if isChainValid(favorites, "Items") then favoriteSeeds = seedsFromItems(favorites.Items)
+    if favoriteSeeds.Count() > 5 then favoriteSeeds = firstItems(favoriteSeeds, 5)
+
+    recent = libraryScope.Items({
+        UserId: sessionNow().user.id,
+        recursive: true,
+        includeItemTypes: "Movie,Episode",
+        filters: "IsPlayed",
+        sortBy: "DatePlayed",
+        sortOrder: "Descending",
+        limit: 40,
+        fields: fields,
+        EnableTotalRecordCount: false
+    })
+    recentSeeds = []
+    if isChainValid(recent, "Items")
+        resolved = HomeRecommendations.resolveSeedEpisodes(recent.Items, fetchSeriesForEpisodes(recent.Items))
+        recentSeeds = seedsFromItems(resolved)
+    end if
+
+    seeds = []
+    seeds.Append(favoriteSeeds)
+    seeds.Append(recentSeeds)
+    return recommendedRows.DedupeSeeds(seeds)
+end function
+
+' The joint seeds: what is in Watch Together, favourites and recently
+' played first, so the row leans on what the two of them actually watch
+function watchTogetherSeeds(members as object) as object
+    scored = []
+    for i = 0 to members.Count() - 1
+        seed = seedFromLibraryItem(members[i])
+        if not isValid(seed) then continue for
+        lastPlayed = toNormalizedString(chainLookupReturn(members[i], "UserData.LastPlayedDate", ""))
+        rank = i
+        if seed.favorite then rank = rank - 200000
+        if seed.played then rank = rank - 100000
+        scored.push({ seed: seed, rank: rank, lastPlayed: lastPlayed })
+    end for
+    ' Favourites, then played, each newest first; the rest keep collection order
+    for i = 1 to scored.Count() - 1
+        current = scored[i]
+        j = i - 1
+        while j >= 0 and jointSeedComesAfter(scored[j], current)
+            scored[j + 1] = scored[j]
+            j = j - 1
+        end while
+        scored[j + 1] = current
+    end for
+    seeds = []
+    for each entry in scored
+        seeds.push(entry.seed)
+    end for
+    return recommendedRows.DedupeSeeds(seeds)
+end function
+
+function jointSeedComesAfter(a as object, b as object) as boolean
+    aGroup = Int(a.rank / 100000)
+    bGroup = Int(b.rank / 100000)
+    if aGroup <> bGroup then return aGroup > bGroup
+    if a.lastPlayed <> b.lastPlayed then return a.lastPlayed < b.lastPlayed
+    return a.rank > b.rank
+end function
+
+' Everything a not-in-library row must leave out, by TMDB key: the seeds,
+' what this profile has played, and what the library holds (the last as a
+' backstop for a Seerr answer whose mediaInfo is missing or stale)
+function recommendationExclusions(seeds as object, extraKeys as object) as object
+    excluded = {}
+    for each seed in seeds
+        excluded[seed.key] = true
+    end for
+    for each key in extraKeys
+        excluded[key] = true
+    end for
+
+    played = libraryScope.Items({
+        UserId: sessionNow().user.id,
+        recursive: true,
+        includeItemTypes: "Movie,Series",
+        filters: "IsPlayed",
+        limit: 1000,
+        fields: "ProviderIds,Type",
+        EnableTotalRecordCount: false
+    })
+    if isChainValid(played, "Items")
+        for each item in played.Items
+            seed = seedFromLibraryItem(item)
+            if isValid(seed) then excluded[recommendedRows.Key(seed.mediaType, seed.tmdbId)] = true
+        end for
+    end if
+
+    ' A series part-way through is not played, but its episodes are
+    episodes = libraryScope.Items({
+        UserId: sessionNow().user.id,
+        recursive: true,
+        includeItemTypes: "Episode",
+        filters: "IsPlayed",
+        sortBy: "DatePlayed",
+        sortOrder: "Descending",
+        limit: 100,
+        fields: "SeriesId",
+        EnableTotalRecordCount: false
+    })
+    if isChainValid(episodes, "Items")
+        seriesById = fetchSeriesForEpisodes(episodes.Items)
+        for each seriesId in seriesById
+            seed = seedFromLibraryItem(seriesById[seriesId])
+            if isValid(seed) then excluded[recommendedRows.Key(seed.mediaType, seed.tmdbId)] = true
+        end for
+    end if
+
+    for each ownedKey in libraryIndex()
+        ' tmdb.Movie.603 / tmdb.Series.1399, as providerKeys spells them
+        parts = ownedKey.Split(".")
+        if parts.Count() = 3 and parts[0] = "tmdb"
+            key = recommendedRows.Key(parts[1], parts[2])
+            if key <> "" then excluded[key] = true
+        end if
+    end for
+    return excluded
+end function
+
+function recommendedCachePath(rowId as string) as string
+    scope = chainLookupReturn(sessionNow(), "server.url", "") + "_" + chainLookupReturn(sessionNow(), "user.id", "")
+    unsafe = CreateObject("roRegex", "[^a-z0-9]+", "i")
+    return "cachefs:/streamfinRecommended_" + unsafe.ReplaceAll(LCase(scope), "_") + "_" + rowId + ".json"
+end function
+
+' The row as it was last built for this profile, while it is fresh. The
+' status and NSFW rules are re-checked on the way out, since a title can
+' be requested or blocklisted after the row was cached.
+function cachedRecommendedRow(rowId as string) as dynamic
+    files = CreateObject("roFileSystem")
+    path = recommendedCachePath(rowId)
+    if not files.Exists(path) then return invalid
+    held = ParseJson(ReadAsciiFile(path))
+    if type(held) <> "roAssociativeArray" or type(held.entries) <> "roArray" then return invalid
+    if not recommendedRows.CacheFresh(held.at, CreateObject("roDateTime").AsSeconds()) then return invalid
+    entries = []
+    for each entry in held.entries
+        if type(entry) <> "roAssociativeArray" or type(entry.item) <> "roAssociativeArray" then continue for
+        if recommendedRows.Kept(entry.item, entry.mediaType, {}, seerrBlocksNsfw()) then entries.push(entry)
+    end for
+    if entries.Count() = 0 then return invalid
+    return { title: toNormalizedString(held.title), entries: entries }
+end function
+
+sub cacheRecommendedRow(rowId as string, title as string, entries as object)
+    if entries.Count() = 0 then return
+    WriteAsciiFile(recommendedCachePath(rowId), FormatJson({
+        at: CreateObject("roDateTime").AsSeconds(),
+        title: title,
+        entries: entries
+    }))
+end sub
+
+' Ranked entries as ordinary Seerr cards, attributed to their seed. The
+' SeerrItem rides on the card exactly as a Trending card's does, so
+' selecting one opens the Seerr detail with Play and Add to library.
+function recommendedCards(entries as object, joint as boolean) as object
+    cards = []
+    for each entry in entries
+        card = makeSeerrHomeItem(entry.item, entry.mediaType)
+        if not isValid(card) then continue for
+        json = card.json
+        seedName = toNormalizedString(entry.seedName)
+        if seedName <> ""
+            if joint and entry.seedPlayed <> true
+                json.Subtitle = tr("From Watch Together: %1").Replace("%1", seedName)
+            else
+                json.Subtitle = tr("Because you watched %1").Replace("%1", seedName)
+            end if
+        end if
+        json.SeerrStatus = chainLookupReturn(entry.item, "mediaInfo.status", 0)
+        card.json = json
+        cards.push(card)
+    end for
+    return cards
+end function
+
+' Cold start: no seeds, or nothing they named survived the filters. What
+' is popular right now, filtered the same way, under its own title.
+function trendingEntries(excluded as object) as object
+    entries = []
+    response = unwrapSeerrProxyResponse(getJson(APIRequest("/Moonfin/Seerr/Api/discover/trending", { page: "1", language: "en" })))
+    if not isChainValid(response, "results") then return entries
+    for each item in response.results
+        if entries.Count() >= recommendedRows.ROW_LIMIT then exit for
+        if type(item) <> "roAssociativeArray" then continue for
+        mediaType = recommendedRows.MediaTypeOf(item, "movie")
+        if recommendedRows.Kept(item, mediaType, excluded, seerrBlocksNsfw())
+            entries.push({ item: item, mediaType: mediaType, seedName: "", seedPlayed: false })
+        end if
+    end for
+    return entries
+end function
+
+' Recommended for you (joint = false) and Watch together next (joint =
+' true): per-seed Seerr recommendations, blended and filtered to titles
+' the library does not have. Kids Mode never sees either row — its home
+' allowlist already leaves them out, and the loader refuses as well, so
+' no cached row can surface there.
+function loadRecommendedRow(joint as boolean) as object
+    m.top.rowTitle = ""
+    m.top.totalPages = 0
+    if kidsMode.Enabled() then return []
+    config = GetSeerrConfig()
+    if not isValid(config) or config.enabled <> true then return []
+
+    rowId = joint ? "seerr_watch_together_next" : "seerr_recommended"
+    cached = cachedRecommendedRow(rowId)
+    if isValid(cached)
+        m.top.rowTitle = cached.title
+        return recommendedCards(cached.entries, joint)
+    end if
+
+    extraKeys = []
+    if joint
+        collection = watchTogetherCollection()
+        if not isValid(collection) then return []
+        collectionId = toNormalizedString(collection.LookupCI("Id"))
+        if collectionId = "" then return []
+        members = watchTogetherMembers(collectionId, PICKED_ROW_FIELDS + ",ProviderIds,UserData", 100)
+        if members.Count() = 0 then return []
+        ' What is already on the together list is not a next pick
+        for each member in members
+            memberSeed = seedFromLibraryItem(member)
+            if isValid(memberSeed) then extraKeys.push(recommendedRows.Key(memberSeed.mediaType, memberSeed.tmdbId))
+        end for
+        seeds = watchTogetherSeeds(members)
+    else
+        seeds = profileSeeds()
+    end if
+
+    excluded = recommendationExclusions(seeds, extraKeys)
+    seedLists = []
+    playedBySeedName = {}
+    for each seed in seeds
+        playedBySeedName[seed.seedName] = seed.played or seed.favorite
+        seedLists.push({
+            seedName: seed.seedName,
+            mediaType: seed.mediaType,
+            results: fetchSeerrRecommendations(seed.tmdbId, seed.mediaType)
+        })
+    end for
+
+    entries = []
+    for each ranked in recommendedRows.Rank(seedLists, excluded, seerrBlocksNsfw())
+        entries.push({
+            item: ranked.item,
+            mediaType: ranked.mediaType,
+            seedName: ranked.seedName,
+            seedPlayed: playedBySeedName[ranked.seedName] = true
+        })
+    end for
+
+    title = ""
+    if entries.Count() = 0 and not joint
+        entries = trendingEntries(excluded)
+        if entries.Count() > 0 then title = tr("Popular right now")
+    end if
+
+    m.top.rowTitle = title
+    cacheRecommendedRow(rowId, title, entries)
+    return recommendedCards(entries, joint)
+end function
