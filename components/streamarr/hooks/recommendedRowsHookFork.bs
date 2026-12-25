@@ -25,7 +25,7 @@ function watchTogetherCollection() as dynamic
     return invalid
 end function
 
-function watchTogetherMembers(collectionId as string, fields as string, limit as integer) as object
+function watchTogetherMembers(collectionId as string, fields as string, limit as integer, expandEpisodes = true as boolean) as object
     params = {
         UserId: sessionNow().user.id,
         ParentId: collectionId,
@@ -33,7 +33,15 @@ function watchTogetherMembers(collectionId as string, fields as string, limit as
         Fields: fields,
         EnableTotalRecordCount: false
     }
-    return collectionRowItems(params, sessionNow().user.settings)
+    settings = sessionNow().user.settings
+    if not expandEpisodes
+        ' Seeds are movies and series; expanding a series to its episodes
+        ' (the collection rows setting) would drop every show seed
+        settings = {}
+        settings.Append(sessionNow().user.settings)
+        settings["ui.home.collectionsRowShowEpisodes"] = "false"
+    end if
+    return collectionRowItems(params, settings)
 end function
 
 ' The Watch Together collection as a home row, in the collection's own order
@@ -232,10 +240,21 @@ function cachedRecommendedRow(rowId as string) as dynamic
     held = ParseJson(ReadAsciiFile(path))
     if type(held) <> "roAssociativeArray" or type(held.entries) <> "roArray" then return invalid
     if not recommendedRows.CacheFresh(held.at, CreateObject("roDateTime").AsSeconds()) then return invalid
+    ' A title added to the library since the row was cached comes out now;
+    ' its Seerr status (requested/blocklisted) is the cache TTL's trade-off,
+    ' and the detail screen always shows the current state
+    owned = {}
+    for each ownedKey in libraryIndex()
+        parts = ownedKey.Split(".")
+        if parts.Count() = 3 and parts[0] = "tmdb"
+            ownedKeyText = recommendedRows.Key(parts[1], parts[2])
+            if ownedKeyText <> "" then owned[ownedKeyText] = true
+        end if
+    end for
     entries = []
     for each entry in held.entries
         if type(entry) <> "roAssociativeArray" or type(entry.item) <> "roAssociativeArray" then continue for
-        if recommendedRows.Kept(entry.item, entry.mediaType, {}, seerrBlocksNsfw()) then entries.push(entry)
+        if recommendedRows.Kept(entry.item, entry.mediaType, owned, seerrBlocksNsfw()) then entries.push(entry)
     end for
     if entries.Count() = 0 then return invalid
     return { title: toNormalizedString(held.title), entries: entries }
@@ -304,6 +323,17 @@ function loadRecommendedRow(joint as boolean) as object
     if not isValid(config) or config.enabled <> true then return []
 
     rowId = joint ? "seerr_watch_together_next" : "seerr_recommended"
+
+    ' The joint row needs its collection, cache or no cache: a deleted or
+    ' renamed collection takes the row with it at once
+    collectionId = ""
+    if joint
+        collection = watchTogetherCollection()
+        if not isValid(collection) then return []
+        collectionId = toNormalizedString(collection.LookupCI("Id"))
+        if collectionId = "" then return []
+    end if
+
     cached = cachedRecommendedRow(rowId)
     if isValid(cached)
         m.top.rowTitle = cached.title
@@ -312,11 +342,7 @@ function loadRecommendedRow(joint as boolean) as object
 
     extraKeys = []
     if joint
-        collection = watchTogetherCollection()
-        if not isValid(collection) then return []
-        collectionId = toNormalizedString(collection.LookupCI("Id"))
-        if collectionId = "" then return []
-        members = watchTogetherMembers(collectionId, PICKED_ROW_FIELDS + ",ProviderIds,UserData", 100)
+        members = watchTogetherMembers(collectionId, PICKED_ROW_FIELDS + ",ProviderIds,UserData", 100, false)
         if members.Count() = 0 then return []
         ' What is already on the together list is not a next pick
         for each member in members

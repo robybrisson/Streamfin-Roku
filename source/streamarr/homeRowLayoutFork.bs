@@ -117,6 +117,19 @@ namespace homeRowLayout
             if homeRowLayout.SeedRowCount() < 2 then set_user_setting("ui.home.sinceYouWatchedNumRows", "2")
             set_user_setting("seerr.row.recommended", "true")
             set_user_setting("seerr.row.watch_together_next", "true")
+            ' The previous shipped layout wrote every non-default row to the
+            ' hidden list, Since You Watched included, so an ordinary upgrade
+            ' carries them hidden without the viewer ever choosing that. Lift
+            ' that once here; hiding them again afterwards sticks, since
+            ' EnsureForkRows respects the off list.
+            keptOff = []
+            for each id in off
+                if LCase(id) <> "sinceyouwatched1" and LCase(id) <> "sinceyouwatched2" then keptOff.push(id)
+            end for
+            if keptOff.Count() <> off.Count()
+                off = keptOff
+                set_user_setting(homeRowLayout.HIDDEN_SETTING, FormatJson(off))
+            end if
             set_user_setting("streamarr.fork.defaults.v9", "true")
         end if
 
