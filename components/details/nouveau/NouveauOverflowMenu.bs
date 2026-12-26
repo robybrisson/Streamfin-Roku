@@ -88,6 +88,11 @@ sub onActionsChanged()
     height = NOUVEAU_MENU_TOP + listHeight + NOUVEAU_MENU_PAD
     if height > NOUVEAU_MENU_MAX_HEIGHT then height = NOUVEAU_MENU_MAX_HEIGHT
     m.listRoom = height - NOUVEAU_MENU_TOP - NOUVEAU_MENU_PAD
+    ' streamarr-fork: snap the list room to whole rows so no half-cut row
+    ' sits at the panel edge implying it is selectable as shown
+    wholeRows = Int((m.listRoom + NOUVEAU_MENU_ROW_GAP) / (NOUVEAU_MENU_ROW_HEIGHT + NOUVEAU_MENU_ROW_GAP))
+    if wholeRows >= 1 then m.listRoom = wholeRows * (NOUVEAU_MENU_ROW_HEIGHT + NOUVEAU_MENU_ROW_GAP) - NOUVEAU_MENU_ROW_GAP
+    height = NOUVEAU_MENU_TOP + m.listRoom + NOUVEAU_MENU_PAD
     m.menuClip.clippingRect = [0, 0, NOUVEAU_MENU_WIDTH, m.listRoom]
     m.menuList.translation = [0, 0]
     m.panelFill.height = height
@@ -117,8 +122,11 @@ sub markFocus(index as integer)
     if index >= m.rows.count() then index = m.rows.count() - 1
 
     m.focusIndex = index
-    focusedFill = themeChrome.Token("buttonFocused", "#FFFFFF")
-    focusedInk = themeChrome.ContrastInk(themeChrome.Token("buttonFocused", "#FFFFFF"), themeChrome.Token("onButtonFocused", "#000000FF")) ' streamarr-fork
+    ' streamarr-fork: focused row is always white fill with black ink; theme
+    ' tokens paired a light rendered fill with white ink and the focused
+    ' row read as blank
+    focusedFill = "#FFFFFF"
+    focusedInk = "#000000"
     ringColor = coreFocusColor()
     for i = 0 to m.rows.count() - 1
         row = m.rows[i]

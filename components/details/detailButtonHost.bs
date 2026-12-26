@@ -16,6 +16,7 @@ import "pkg:/source/utils/rewatch.bs"
 import "pkg:/source/utils/seerrButtons.bs"
 import "pkg:/source/utils/seerrDetailHost.bs"
 import "pkg:/source/utils/userDataSync.bs"
+import "pkg:/source/streamarr/watchTogetherFork.bs"
 import "pkg:/source/utils/watchPartyPick.bs"
 
 ' The action row, shared by the classic and modern detail screens so both behave the
@@ -156,7 +157,7 @@ sub onOverflowAction(event as object)
 
     ' A toggle changes in place, so the menu stays open on it. Anything else opens something of
     ' its own.
-    if action <> "watched" and action <> "favorite" then closeOverflowMenu()
+    if action <> "watched" and action <> "favorite" and action <> "watchTogether" then closeOverflowMenu()
     dispatchOverflowAction(action)
 end sub
 
@@ -509,6 +510,8 @@ sub addButtons(itemData as object)
 
     candidates.push(watchedCandidate(itemData))
     candidates.push(favoriteCandidate(itemData))
+    watchTogetherBtn = watchTogetherCandidate(itemData)
+    if isValid(watchTogetherBtn) then candidates.push(watchTogetherBtn)
 
     goToSeries = goToSeriesCandidate(itemData)
     if isValid(goToSeries) then candidates.push(goToSeries)
@@ -555,6 +558,8 @@ sub addSeriesButtons(kind as string)
 
     candidates.push(watchedCandidate(itemData))
     candidates.push(favoriteCandidate(itemData))
+    watchTogetherBtn = watchTogetherCandidate(itemData)
+    if isValid(watchTogetherBtn) then candidates.push(watchTogetherBtn)
 
     goToSeries = goToSeriesCandidate(itemData)
     if isValid(goToSeries) then candidates.push(goToSeries)
@@ -751,6 +756,8 @@ sub runButtonAction(buttonAction as string)
         m.top.buttonSelected = "goToSeries-button"
     else if buttonAction = "favorite"
         toggleFavorite()
+    else if buttonAction = "watchTogether"
+        toggleWatchTogether()
     else if buttonAction = "versionTrack"
         if isValid(m.trackData.videos)
             m.versionSelector.videoTracks = m.trackData.videos
@@ -939,6 +946,86 @@ sub showFavoriteState(isFavorite as boolean)
     if isFavorite then label = tr("Favorited")
     setToggleButtonLabel("favoriteButton", label, isFavorite)
     relabelOverflowAction("favoriteButton", label)
+end sub
+
+' streamarr-fork: Watch Together toggle. Series and movies only, roby/Gigi
+' only; the marked state is fetched async and the button hides itself when
+' the backend does not answer.
+function watchTogetherCandidate(itemData as object) as dynamic
+    itemType = LCase(chainLookupReturn(itemData, "Type", ""))
+    if itemType <> "series" and itemType <> "movie" then return invalid
+    if m.top.seerrOnly then return invalid
+    if not watchTogether.EligibleUser() then return invalid
+    itemId = chainLookupReturn(itemData, "Id", "")
+    if not isValidAndNotEmpty(itemId) then return invalid
+    if isValid(m.watchTogetherUnavailableId) and m.watchTogetherUnavailableId = itemId then return invalid
+    marked = false
+    if isValid(m.watchTogetherState) and m.watchTogetherState.itemId = itemId
+        marked = m.watchTogetherState.marked = true
+    else
+        m.watchTogetherState = { itemId: itemId, marked: false, known: false }
+        startWatchTogetherTask("get", itemId, false)
+    end if
+    known = isValid(m.watchTogetherState) and m.watchTogetherState.known = true
+    label = tr("Watch Together")
+    if known then label = marked ? tr("Watch Together: On") : tr("Watch Together: Off")
+    return { id: "watchTogether", config: markActiveButton({ icon: "pkg:/images/icons/userGroup.webp", label: label, action: "watchTogether", id: "watchTogetherButton" }, marked, CLASSIC_WATCHED_INK) }
+end function
+
+sub startWatchTogetherTask(mode as string, itemId as string, marked as boolean)
+    ' A fresh task each time: re-running a stopped Task node did not
+    ' reliably execute again on device
+    m.watchTogetherTask = CreateObject("roSGNode", "WatchTogetherTask")
+    m.watchTogetherTask.observeField("result", "onWatchTogetherResult")
+    m.watchTogetherTask.mode = mode
+    m.watchTogetherTask.itemId = itemId
+    m.watchTogetherTask.marked = marked
+    m.watchTogetherTask.control = TaskControl.RUN
+end sub
+
+sub toggleWatchTogether()
+    if not isValid(m.watchTogetherState) then return
+    if m.watchTogetherState.known <> true
+        ' State not in yet: fetch it instead of flipping a guess
+        startWatchTogetherTask("get", m.watchTogetherState.itemId, false)
+        return
+    end if
+    newMarked = not (m.watchTogetherState.marked = true)
+    m.watchTogetherState.marked = newMarked
+    m.watchTogetherState.known = true
+    showWatchTogetherState(newMarked)
+    startWatchTogetherTask("post", m.watchTogetherState.itemId, newMarked)
+    if m.buttonGroups.count() > 0 and m.currentButtonIndex >= 0 and m.currentButtonIndex < m.buttonGroups.count()
+        highlightButton(m.currentButtonIndex)
+    end if
+end sub
+
+sub onWatchTogetherResult(event as object)
+    result = event.getData()
+    if type(result) <> "roAssociativeArray" then return
+    if not isValid(m.watchTogetherState) or m.watchTogetherState.itemId <> result.itemId then return
+    if result.mode = "get"
+        if result.ok = true
+            m.watchTogetherState.marked = result.marked = true
+            m.watchTogetherState.known = true
+            showWatchTogetherState(m.watchTogetherState.marked)
+        else
+            ' Backend unreachable or this profile may not use it: hide the button
+            m.watchTogetherUnavailableId = result.itemId
+            if isValid(m.overflowMenu) and m.overflowMenu.visible then closeOverflowMenu()
+            rebuildButtonRow()
+        end if
+    else if result.ok <> true
+        ' The toggle did not land; put the label back where it was
+        m.watchTogetherState.marked = not (result.marked = true)
+        showWatchTogetherState(m.watchTogetherState.marked)
+    end if
+end sub
+
+sub showWatchTogetherState(marked as boolean)
+    label = marked ? tr("Watch Together: On") : tr("Watch Together: Off")
+    setToggleButtonLabel("watchTogetherButton", label, marked)
+    relabelOverflowAction("watchTogetherButton", label)
 end sub
 
 sub onDetailExtrasChanged()

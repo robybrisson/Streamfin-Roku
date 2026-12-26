@@ -33,11 +33,30 @@ namespace startupPrefetch
         m.startupPrefetch = state
         serverUrl = get_url()
         userId = getActiveUserIdFromRegistry()
-        if serverUrl = invalid or not isValidAndNotEmpty(userId) then return
+        if serverUrl = invalid then return
         ' Plex answers through its own bridge, which getJson asks before any request goes out. Silo's
         ' bridge makes its calls through silo.Call, which asks here
         serverType = serverTypeOf(serverUrl)
         if serverType <> "jellyfin" and serverType <> "emby" and serverType <> "silo" then return
+        ' streamarr-fork: Who's watching (Auto Login off) has no active user,
+        ' so the remembered-request prefetch below never ran and the picker
+        ' waited on ServerInfo then Users/Public one after another after the
+        ' scene built. Both are public, so ask for them now in parallel.
+        state.token = getAuthTokenFromRegistry() ?? ""
+        if serverType = "jellyfin" or serverType = "emby"
+            for each path in ["System/Info/Public", "Users/Public"]
+                url = buildServerURL(serverUrl, path)
+                if url <> "" and not isValid(state.inflight[url])
+                    req = CreateObject("roUrlTransfer")
+                    req.SetUrl(url)
+                    req.AddHeader("Accept", "application/json")
+                    if LCase(Left(url, 8)) = "https://" then setCertificateAuthority(req)
+                    req.SetMessagePort(CreateObject("roMessagePort"))
+                    if req.AsyncGetToString() then state.inflight[url] = req
+                end if
+            end for
+        end if
+        if not isValidAndNotEmpty(userId) then return
         state.file = startupPrefetch.FilePath(serverUrl, userId)
 
         ' A first launch or a reboot has none yet, and reading a missing file logs an error
@@ -56,7 +75,7 @@ namespace startupPrefetch
         state.token = getAuthTokenFromRegistry() ?? ""
         header = buildAuthHeader(saved.deviceId)
         for each url in saved.urls
-            if isString(url) and url <> ""
+            if isString(url) and url <> "" and not isValid(state.inflight[url])
                 req = CreateObject("roUrlTransfer")
                 req.SetUrl(url)
                 ' Only the server's own requests carry its token; the rest (theme files) go out as they were sent
