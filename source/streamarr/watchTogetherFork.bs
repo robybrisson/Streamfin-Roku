@@ -17,14 +17,26 @@ namespace watchTogether
         server = chainLookupReturn(m.global, "session.server.url", "")
         if not isValidAndNotEmpty(server) then return ""
         host = server
+        scheme = "http"
         schemeEnd = Instr(1, server, "://")
-        if schemeEnd > 0 then host = Mid(server, schemeEnd + 3)
-        colon = Instr(1, host, ":")
-        if colon > 0 then host = Left(host, colon - 1)
-        slash = Instr(1, host, "/")
-        if slash > 0 then host = Left(host, slash - 1)
+        if schemeEnd > 0
+            scheme = LCase(Left(server, schemeEnd - 1))
+            host = Mid(server, schemeEnd + 3)
+        end if
+        if Left(host, 1) = "["
+            ' Bracketed IPv6: the host ends at the closing bracket
+            bracket = Instr(1, host, "]")
+            if bracket = 0 then return ""
+            host = Left(host, bracket)
+        else
+            colon = Instr(1, host, ":")
+            if colon > 0 then host = Left(host, colon - 1)
+            slash = Instr(1, host, "/")
+            if slash > 0 then host = Left(host, slash - 1)
+        end if
         if host = "" then return ""
-        return "http://" + host + ":8905"
+        ' Never downgrade: an https Jellyfin keeps its token encrypted
+        return scheme + "://" + host + ":8905"
     end function
 
     function Request(method as string, path as string, body = invalid as dynamic) as dynamic
@@ -34,6 +46,7 @@ namespace watchTogether
         port = CreateObject("roMessagePort")
         transfer.SetMessagePort(port)
         transfer.SetUrl(base + path)
+        if LCase(Left(base, 8)) = "https://" then setCertificateAuthority(transfer)
         transfer.AddHeader("Accept", "application/json")
         if isChainValid(sessionNow(), "user.authToken")
             jellyfinToken = sessionNow().user.authToken

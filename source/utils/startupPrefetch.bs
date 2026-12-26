@@ -75,7 +75,7 @@ namespace startupPrefetch
         state.token = getAuthTokenFromRegistry() ?? ""
         header = buildAuthHeader(saved.deviceId)
         for each url in saved.urls
-            if isString(url) and url <> ""
+            if isString(url) and url <> "" and not isValid(state.inflight[url])
                 req = CreateObject("roUrlTransfer")
                 req.SetUrl(url)
                 ' Only the server's own requests carry its token; the rest (theme files) go out as they were sent

@@ -966,7 +966,9 @@ function watchTogetherCandidate(itemData as object) as dynamic
         m.watchTogetherState = { itemId: itemId, marked: false, known: false }
         startWatchTogetherTask("get", itemId, false)
     end if
-    label = marked ? tr("Watch Together: On") : tr("Watch Together: Off")
+    known = isValid(m.watchTogetherState) and m.watchTogetherState.known = true
+    label = tr("Watch Together")
+    if known then label = marked ? tr("Watch Together: On") : tr("Watch Together: Off")
     return { id: "watchTogether", config: markActiveButton({ icon: "pkg:/images/icons/userGroup.webp", label: label, action: "watchTogether", id: "watchTogetherButton" }, marked, CLASSIC_WATCHED_INK) }
 end function
 
@@ -983,6 +985,11 @@ end sub
 
 sub toggleWatchTogether()
     if not isValid(m.watchTogetherState) then return
+    if m.watchTogetherState.known <> true
+        ' State not in yet: fetch it instead of flipping a guess
+        startWatchTogetherTask("get", m.watchTogetherState.itemId, false)
+        return
+    end if
     newMarked = not (m.watchTogetherState.marked = true)
     m.watchTogetherState.marked = newMarked
     m.watchTogetherState.known = true
@@ -1005,6 +1012,7 @@ sub onWatchTogetherResult(event as object)
         else
             ' Backend unreachable or this profile may not use it: hide the button
             m.watchTogetherUnavailableId = result.itemId
+            if isValid(m.overflowMenu) and m.overflowMenu.visible then closeOverflowMenu()
             rebuildButtonRow()
         end if
     else if result.ok <> true
