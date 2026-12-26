@@ -3343,8 +3343,8 @@ function reorderSettingsForFlutter(configTree as object) as object
     ]
     pushSettingIfValid(aboutChildren, diagLogging)
     pushSettingIfValid(aboutChildren, runSetup)
-    aboutChildren.push(aboutLink({ title: "Based on Moonfin", description: "Upstream project this fork is built on", glyph: "code", url: "https://github.com/Moonfin-Client/Roku" }),
-        aboutLink({ title: "Join Discord", description: "Chat with the community", glyph: "forum", url: "https://discord.gg/moonfin" }))
+    aboutChildren.push(aboutLink({ title: "Based on Moonfin", description: "Upstream project this fork is built on", glyph: "code", url: "https://github.com/Moonfin-Client/Roku" }))
+    aboutChildren.push(aboutLink({ title: "Join Discord", description: "Chat with the community", glyph: "forum", url: "https://discord.gg/moonfin" }))
     pushSettingIfValid(aboutChildren, supportMoonfin)
     aboutChildren.push(settingsSection("LEGAL"))
     aboutChildren.push(aboutLink({ title: "Licenses", description: "Open-source license notices", glyph: "description", url: "https://github.com/Moonfin-Client/Roku/blob/master/LICENSE" }))

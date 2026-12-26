@@ -133,6 +133,24 @@ namespace homeRowLayout
             set_user_setting("streamarr.fork.defaults.v9", "true")
         end if
 
+        ' v10: Since You Watched shipped with Source Type defaulting to Movies,
+        ' so a mostly-series library seeds nothing and the rows silently never
+        ' appear (present on webOS, absent on Roku). Seed from both kinds, and
+        ' lift the two rows out of the hidden list again in case a synced
+        ' layout re-hid them after v9 ran. Viewer can change both afterwards.
+        if not isValidAndNotEmpty(get_user_setting("streamarr.fork.defaults.v10"))
+            set_user_setting("ui.home.sinceYouWatchedSourceType", "both")
+            keptOff = []
+            for each id in off
+                if LCase(id) <> "sinceyouwatched1" and LCase(id) <> "sinceyouwatched2" then keptOff.push(id)
+            end for
+            if keptOff.Count() <> off.Count()
+                off = keptOff
+                set_user_setting(homeRowLayout.HIDDEN_SETTING, FormatJson(off))
+            end if
+            set_user_setting("streamarr.fork.defaults.v10", "true")
+        end if
+
         ' The fork rows are re-asserted on every build, not only at v9: a layout
         ' pulled from a client that does not know them names neither list, and
         ' a row in neither list starts off. One the viewer hid sits in the off
