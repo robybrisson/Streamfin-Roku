@@ -1,0 +1,76 @@
+import "pkg:/source/utils/config.bs"
+import "pkg:/source/utils/misc.bs"
+
+' Fork-owned (streamarr-fork): Watch Together toggle client. The backend on
+' couchpotato (port 8905, beside Jellyfin) marks a series/movie in the
+' "Watch Together" collection and syncs watched/resume between roby and
+' Gigi. Auth is the current profile's Jellyfin token; every call fails soft
+' and the button hides when the backend does not answer.
+namespace watchTogether
+
+    function EligibleUser() as boolean
+        name = LCase(chainLookupReturn(m.global, "session.user.name", ""))
+        return name = "roby" or name = "gigi"
+    end function
+
+    function BaseUrl() as string
+        server = chainLookupReturn(m.global, "session.server.url", "")
+        if not isValidAndNotEmpty(server) then return ""
+        host = server
+        schemeEnd = Instr(1, server, "://")
+        if schemeEnd > 0 then host = Mid(server, schemeEnd + 3)
+        colon = Instr(1, host, ":")
+        if colon > 0 then host = Left(host, colon - 1)
+        slash = Instr(1, host, "/")
+        if slash > 0 then host = Left(host, slash - 1)
+        if host = "" then return ""
+        return "http://" + host + ":8905"
+    end function
+
+    function Request(method as string, path as string, body = invalid as dynamic) as dynamic
+        base = watchTogether.BaseUrl()
+        if base = "" then return invalid
+        transfer = CreateObject("roUrlTransfer")
+        port = CreateObject("roMessagePort")
+        transfer.SetMessagePort(port)
+        transfer.SetUrl(base + path)
+        transfer.AddHeader("Accept", "application/json")
+        if isChainValid(sessionNow(), "user.authToken")
+            jellyfinToken = sessionNow().user.authToken
+            if isValidAndNotEmpty(jellyfinToken) then transfer.AddHeader("X-Emby-Token", jellyfinToken)
+        end if
+        if method = "POST"
+            transfer.AddHeader("Content-Type", "application/json")
+            payload = "{}"
+            if type(body) = "String" or type(body) = "roString" then payload = body
+            if type(body) = "roAssociativeArray" then payload = FormatJson(body)
+            if not transfer.AsyncPostFromString(payload) then return invalid
+        else
+            if not transfer.AsyncGetToString() then return invalid
+        end if
+        msg = Wait(8000, port)
+        if type(msg) <> "roUrlEvent" then return invalid
+        code = msg.GetResponseCode()
+        if code < 200 or code >= 300 then return invalid
+        text = msg.GetString()
+        if not isValidAndNotEmpty(text) then return invalid
+        return ParseJson(text)
+    end function
+
+    ' True/false when the backend answered, invalid when it did not
+    function Marked(itemId as string) as dynamic
+        result = watchTogether.Request("GET", "/watch-together/" + itemId)
+        if type(result) <> "roAssociativeArray" then return invalid
+        return result.marked = true
+    end function
+
+    function SetMarked(itemId as string, isMarked as boolean) as boolean
+        ' FormatJson lowercases keys, and the backend reads itemId exactly,
+        ' so the payload is written out by hand
+        q = Chr(34)
+        payload = "{" + q + "itemId" + q + ":" + q + itemId + q + "," + q + "marked" + q + ":" + (isMarked ? "true" : "false") + "}"
+        result = watchTogether.Request("POST", "/watch-together", payload)
+        return type(result) = "roAssociativeArray"
+    end function
+
+end namespace

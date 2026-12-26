@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="WatchTogetherTask" extends="Task">
+  <interface>
+    <field id="mode" type="string" value="get" />
+    <field id="itemId" type="string" />
+    <field id="marked" type="boolean" value="false" />
+    <field id="result" type="assocarray" />
+  </interface>
+</component>

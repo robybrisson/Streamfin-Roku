@@ -54,6 +54,7 @@ namespace buttonLayout
             { id: "watchWithGroup", label: "Watch with group" },
             { id: "watched", label: "Mark Watched" },
             { id: "favorite", label: "Favorite" },
+            { id: "watchTogether", label: "Watch Together" },
             { id: "personalRating", label: "Rate" },
             { id: "goToSeries", label: "Series" },
             { id: "playlist", label: "Add to Playlist" },

@@ -1,0 +1,16 @@
+import "pkg:/source/streamarr/watchTogetherFork.bs"
+
+sub init()
+    m.top.functionName = "runWatchTogether"
+end sub
+
+sub runWatchTogether()
+    itemId = m.top.itemId
+    if m.top.mode = "post"
+        ok = watchTogether.SetMarked(itemId, m.top.marked)
+        m.top.result = { mode: "post", itemId: itemId, ok: ok, marked: m.top.marked }
+    else
+        marked = watchTogether.Marked(itemId)
+        m.top.result = { mode: "get", itemId: itemId, ok: isValid(marked), marked: marked = true }
+    end if
+end sub
