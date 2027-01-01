@@ -1,7 +1,7 @@
 {
   "name": "streamfin",
   "type": "module",
-  "version": "3.4.30",
+  "version": "3.4.31",
   "description": "Streamfin - Roku client for Jellyfin (fork of Moonfin)",
   "dependencies": {
     "@rokucommunity/bslib": "0.1.1"
